@@ -2,7 +2,8 @@
   const API = window.APP_CONFIG.API_BASE.replace(/\/+$/, '');
   const $ = (id) => document.getElementById(id);
   const esc = window.escapeHtml;
-  const KIND = { lite: '通常（Flash Lite）', hydrogen: '高精度（Hydrogen）', search: 'Web検索' };
+  const KINDS = ['flash38', 'flash36', 'lite', 'hydrogen', 'search'];
+  const MODEL_LABEL = { flash38: '3.8 Flash', flash36: '3.6 Flash', lite: 'Flash Lite', hydrogen: 'Hydrogen' };
 
   const ss = {
     get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -90,24 +91,31 @@
       users
         .map(
           (u) => `<tr><td>${esc(u.name)}${u.active ? '' : '（停止中）'}</td>` +
-            ['lite', 'hydrogen', 'search'].map((k) => `<td>${count(rows, u.id, k)}</td>`).join('') + '</tr>',
+            KINDS.map((k) => `<td>${count(rows, u.id, k)}</td>`).join('') + '</tr>',
         )
         .join('') +
-      `<tr><th>家族合計</th>${['lite', 'hydrogen', 'search'].map((k) => `<th>${count(rows, 0, k)}</th>`).join('')}</tr>`;
+      `<tr><th>家族合計</th>${KINDS.map((k) => `<th>${count(rows, 0, k)}</th>`).join('')}</tr>`;
     $('a-panel').innerHTML = `
       <h2>今日（${esc(o.day)}・日本時間17時区切り）</h2>
       <div class="grid2">
+        ${['flash38', 'flash36']
+          .map(
+            (k) => `<div class="stat"><div class="v">${count(o.today, 0, k)} / ${o.hardCap[`${k}_day_total`]}</div><div class="l">通常 ${MODEL_LABEL[k]}（全体上限／無料枠20）${
+              count(o.today, 0, `${k}:full`) ? '<br><span class="ng">Google側の無料枠切れのため今日は停止中</span>' : ''
+            }</div></div>`,
+          )
+          .join('')}
         <div class="stat"><div class="v">${count(o.today, 0, 'lite')} / ${o.hardCap.lite_day_total}</div><div class="l">通常 Flash Lite（全体上限／無料枠500）</div></div>
         <div class="stat"><div class="v">${count(o.today, 0, 'hydrogen')} / ${o.hardCap.hydrogen_day_total}</div><div class="l">高精度 Hydrogen（全体上限／無料枠20）</div></div>
         <div class="stat"><div class="v">${count(o.today, 0, 'search')} / ${Math.min(o.limits.search_per_day, o.hardCap.search_day_total)}</div><div class="l">Web検索（今日の上限）</div></div>
         <div class="stat"><div class="v">約 ${o.tavily.remainingEstimate}</div><div class="l">Tavily 残りクレジットの目安（${esc(o.tavily.month)}：使用 ${o.tavily.used}／月1,000）</div></div>
       </div>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>今日</th><th>通常</th><th>高精度</th><th>検索</th></tr></thead><tbody>${rowsFor(o.today)}</tbody></table></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>今日</th><th>3.8 Flash</th><th>3.6 Flash</th><th>Flash Lite</th><th>高精度</th><th>検索</th></tr></thead><tbody>${rowsFor(o.today)}</tbody></table></div>
       <h2>今月（${esc(o.month)}）</h2>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>今月</th><th>通常</th><th>高精度</th><th>検索</th></tr></thead><tbody>${rowsFor(o.monthUsage)}</tbody></table></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>今月</th><th>3.8 Flash</th><th>3.6 Flash</th><th>Flash Lite</th><th>高精度</th><th>検索</th></tr></thead><tbody>${rowsFor(o.monthUsage)}</tbody></table></div>
       <p class="hint">Tavily の残りは、この仕組みで数えた回数からの目安です。正確な残量は Tavily の管理画面で確認してください。</p>
       <h2>モデル接続確認</h2>
-      <p class="hint">使用モデル：${esc(o.models.lite)} ／ ${esc(o.models.hydrogen)}（モデル情報の取得のみで、回数は消費しません）</p>
+      <p class="hint">使用モデル：${Object.values(o.models).map(esc).join(' ／ ')}（モデル情報の取得のみで、回数は消費しません）</p>
       <div><button id="check-models">確認する</button></div>
       <div id="check-result"></div>`;
     $('check-models').onclick = async () => {
@@ -252,7 +260,7 @@
       `<div class="row"><strong style="flex:1">${esc(session.title)}</strong><button class="small danger-text" id="del-session">会話を削除</button></div>` +
       messages
         .map(
-          (m) => `<div class="amsg" data-mid="${m.id}"><div class="who"><span>${m.role === 'user' ? '👤 質問' : `🤖 回答（${m.meta?.model === 'hydrogen' ? 'Hydrogen' : 'Flash Lite'}）`} ${fmt(m.created_at)}</span>
+          (m) => `<div class="amsg" data-mid="${m.id}"><div class="who"><span>${m.role === 'user' ? '👤 質問' : `🤖 回答（${MODEL_LABEL[m.meta?.model] || 'Flash Lite'}）`} ${fmt(m.created_at)}</span>
             <span><button class="small" data-act="edit">修正</button> <button class="small danger-text" data-act="del">削除</button></span></div>
             <pre>${esc(m.content)}</pre></div>`,
         )
@@ -350,12 +358,13 @@
     $('a-panel').innerHTML = `
       <h2>1日の上限回数（日本時間17時にリセット）</h2>
       <form id="limits" class="row">
+        <label>通常 3.8 Flash・3.6 Flash（1人あたり・それぞれの回数・0で使わない・最大${mx.flash_per_user}）<input type="number" name="flash_per_user" min="0" max="${mx.flash_per_user}" value="${l.flash_per_user}"></label>
         <label>通常 Flash Lite（1人あたり・最大${mx.lite_per_user}）<input type="number" name="lite_per_user" min="0" max="${mx.lite_per_user}" value="${l.lite_per_user}"></label>
         <label>高精度 Hydrogen（1人あたり・最大${mx.hydrogen_per_user}）<input type="number" name="hydrogen_per_user" min="0" max="${mx.hydrogen_per_user}" value="${l.hydrogen_per_user}"></label>
         <label>Web検索（家族全体・最大${mx.search_per_day}）<input type="number" name="search_per_day" min="0" max="${mx.search_per_day}" value="${l.search_per_day}"></label>
         <button class="primary" type="submit">保存</button>
       </form>
-      <p class="hint">1人あたりの上限とは別に、家族全体でも Flash Lite ${overview.hardCap.lite_day_total}回／Hydrogen ${overview.hardCap.hydrogen_day_total}回／検索 ${overview.hardCap.search_day_total}回（月${overview.hardCap.search_month_total}回）を超えないようにプログラムで固定しています（無料枠より少なめ）。</p>`;
+      <p class="hint">1人あたりの上限とは別に、家族全体でも 3.8 Flash ${overview.hardCap.flash38_day_total}回／3.6 Flash ${overview.hardCap.flash36_day_total}回／Flash Lite ${overview.hardCap.lite_day_total}回／Hydrogen ${overview.hardCap.hydrogen_day_total}回／検索 ${overview.hardCap.search_day_total}回（月${overview.hardCap.search_month_total}回）を超えないようにプログラムで固定しています（無料枠より少なめ）。</p>`;
     $('limits').onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);

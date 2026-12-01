@@ -9,6 +9,8 @@
     del(k) { try { localStorage.removeItem(k); } catch { /* noop */ } },
   };
 
+  const MODEL_LABEL = { flash38: '✨ 3.8 Flash', flash36: '✨ 3.6 Flash', lite: 'Flash Lite', hydrogen: '🎯 Hydrogen' };
+
   const state = {
     token: store.get('fc_token'),
     user: null,
@@ -437,7 +439,8 @@
       const d = document.createElement('div');
       d.className = 'msg-sources-wrap';
       d.innerHTML =
-        '<div>🔗 参照URL</div><ol class="msg-sources">' +
+        `<div>🔗 参照URL${meta.searchQuery ? `（検索語：${esc(meta.searchQuery)}）` : ''}</div>` +
+        '<ol class="msg-sources">' +
         meta.sources
           .filter((s) => /^https?:\/\//.test(s.url))
           .map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a></li>`)
@@ -455,7 +458,7 @@
     actions.className = 'msg-actions';
     const badge = document.createElement('span');
     badge.className = 'badge' + (meta.model === 'hydrogen' ? ' hp' : '');
-    badge.textContent = meta.model === 'hydrogen' ? '🎯 Hydrogen' : 'Flash Lite';
+    badge.textContent = MODEL_LABEL[meta.model] || 'Flash Lite';
     actions.appendChild(badge);
     if (m.id) {
       const save = document.createElement('button');
@@ -501,7 +504,7 @@
     e.preventDefault();
     const text = input.value.trim();
     if (!text || state.sending) return;
-    if (state.status && state.status.lite.remaining <= 0 && !($('opt-hp').checked && state.status.hydrogen.remaining > 0)) {
+    if (state.status && state.status.normal.remaining <= 0 && !($('opt-hp').checked && state.status.hydrogen.remaining > 0)) {
       renderStatus();
       return;
     }
@@ -513,7 +516,7 @@
     const userEl = messageEl({ role: 'user', content: text });
     const pending = document.createElement('div');
     pending.className = 'msg model';
-    pending.innerHTML = `<div class="bubble thinking">${$('opt-web').checked ? 'Webを調べて考え中' : '考え中'}</div>`;
+    pending.innerHTML = `<div class="bubble thinking">${$('opt-web').checked ? 'Webを調べて、じっくり考え中' : 'じっくり考え中'}</div>`;
     $('messages').append(userEl, pending);
     $('messages').scrollTop = $('messages').scrollHeight;
     input.value = '';
@@ -597,13 +600,13 @@
     const s = state.status;
     if (!s) return;
     $('usage-line').textContent =
-      `今日の残り 通常${s.lite.remaining}・高精度${s.hydrogen.remaining}・検索${s.search.remaining}（家族で共有）／17時リセット`;
+      `今日の残り 通常${s.normal.remaining}${s.smart.limit ? `（うち✨${s.smart.remaining}）` : ''}・高精度${s.hydrogen.remaining}・検索${s.search.remaining}（家族で共有）／17時リセット`;
     $('usage-line').title = `${s.resetText}にリセットされます`;
     const banner = $('limit-banner');
     const hp = $('opt-hp').checked;
     const web = $('opt-web').checked;
     const msgs = [];
-    const blocked = s.lite.remaining <= 0 && !(hp && s.hydrogen.remaining > 0);
+    const blocked = s.normal.remaining <= 0 && !(hp && s.hydrogen.remaining > 0);
     if (blocked) msgs.push(`🚫 今日の利用上限に達しました。${s.resetText}にリセットされます。`);
     else {
       if (hp && s.hydrogen.remaining <= 0) msgs.push(`🎯 高精度モードは今日の上限に達しました（${s.resetText}にリセット）。通常モデルで回答します。`);
