@@ -262,7 +262,9 @@
         .map(
           (m) => `<div class="amsg" data-mid="${m.id}"><div class="who"><span>${m.role === 'user' ? '👤 質問' : `🤖 回答（${MODEL_LABEL[m.meta?.model] || 'Flash Lite'}）`} ${fmt(m.created_at)}</span>
             <span><button class="small" data-act="edit">修正</button> <button class="small danger-text" data-act="del">削除</button></span></div>
-            <pre>${esc(m.content)}</pre></div>`,
+            <pre>${esc(m.content)}</pre>${(m.meta?.failed || [])
+              .map((f) => `<p class="hint ng">⚠ ${MODEL_LABEL[f.model] || esc(f.model)} は失敗して切替（${esc(String(f.status))}）：${esc(f.message)}</p>`)
+              .join('')}</div>`,
         )
         .join('');
     $('del-session').onclick = async () => {
