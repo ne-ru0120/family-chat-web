@@ -124,34 +124,59 @@
   }
 
   // ---------- ユーザー ----------
-  function renderUsers() {
+  const rand = (n, chars) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => chars[x % chars.length]).join('');
+  const WORDS = ['sora', 'umi', 'hana', 'kaze', 'mori', 'yuki', 'hoshi', 'tsuki', 'kumo', 'niji', 'sakura', 'momiji'];
+  const genLoginId = () => `${WORDS[crypto.getRandomValues(new Uint32Array(1))[0] % WORDS.length]}-${rand(4, '0123456789')}`;
+  const PASS_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'; // 見間違えやすい l,i,o,0,1 を除く
+  const genInitialPass = () => `${rand(4, PASS_CHARS)}-${rand(4, PASS_CHARS)}-${rand(4, PASS_CHARS)}`;
+
+  function credentialBox(title, loginId, pass) {
+    return `<div class="amsg" id="cred-box"><strong>${esc(title)}</strong>
+      <p class="hint">次の2つを本人に直接伝えてください（この画面を閉じると初期合言葉は二度と表示されません）。
+      本人が初めてログインすると、自分だけの合言葉（10文字以上）に変更する画面が出ます。</p>
+      <div>ログインID：<code id="cred-id">${esc(loginId)}</code></div>
+      <div>初期合言葉：<code id="cred-pass">${esc(pass)}</code></div></div>`;
+  }
+
+  function renderUsers(notice = '') {
     $('a-panel').innerHTML = `
+      ${notice}
       <h2>ユーザー</h2>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>名前</th><th>状態</th><th>登録日</th><th></th></tr></thead><tbody>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>表示名</th><th>ログインID</th><th>状態</th><th>登録日</th><th></th></tr></thead><tbody>
         ${overview.users
           .map(
-            (u) => `<tr data-id="${u.id}"><td>${esc(u.name)}</td><td>${u.active ? '利用中' : '<span class="ng">停止中</span>'}</td>
+            (u) => `<tr data-id="${u.id}"><td>${esc(u.name)}</td>
+            <td><code>${esc(u.login_id)}</code>${u.login_id === u.name ? '<br><small class="ng">⚠ 表示名と同じで推測されやすいので変更をおすすめします</small>' : ''}</td>
+            <td>${u.active ? (u.must_change ? '初回の合言葉設定待ち' : '利用中') : '<span class="ng">停止中</span>'}</td>
             <td>${fmt(u.created_at)}</td>
             <td><button class="small" data-act="toggle">${u.active ? '停止' : '再開'}</button>
-                <button class="small" data-act="pass">合言葉変更</button></td></tr>`,
+                <button class="small" data-act="reset">合言葉リセット</button>
+                <button class="small" data-act="loginid">ID変更</button></td></tr>`,
           )
-          .join('') || '<tr><td colspan="4">まだいません</td></tr>'}
+          .join('') || '<tr><td colspan="5">まだいません</td></tr>'}
       </tbody></table></div>
       <h2>ユーザーを追加</h2>
       <form id="add-user" class="row">
-        <label>名前<input name="name" required maxlength="20"></label>
-        <label>合言葉（6文字以上）<input name="passphrase" required minlength="6"></label>
+        <label>表示名（画面に出る名前）<input name="name" required maxlength="20" placeholder="例：自分"></label>
+        <label>ログインID（英数字4〜32文字）<input name="loginId" required minlength="4" maxlength="32" autocapitalize="off" spellcheck="false"></label>
+        <label>初期合言葉（8文字以上）<input name="passphrase" required minlength="8" autocapitalize="off" spellcheck="false"></label>
+        <button type="button" id="gen-cred">🎲 IDと初期合言葉を作る</button>
         <button class="primary" type="submit">追加</button>
       </form>
-      <p class="hint">合言葉は家族に直接伝えてください。家族には「会話と共有メモは管理ページで見られる」ことを事前に伝えておきましょう。</p>`;
+      <p class="hint">ログインIDは推測されにくいものにしてください（表示名と同じにしない）。合言葉は本人が初回ログイン時に変更するので、管理担当は知らないままになります。
+      家族には「会話と共有メモは管理ページで見られる」ことを事前に伝えておきましょう。</p>`;
+    $('gen-cred').onclick = () => {
+      $('add-user').loginId.value = genLoginId();
+      $('add-user').passphrase.value = genInitialPass();
+    };
     $('add-user').onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
+      const body = { name: f.get('name'), loginId: f.get('loginId'), passphrase: f.get('passphrase') };
       try {
-        await api('/api/admin/users', { method: 'POST', body: { name: f.get('name'), passphrase: f.get('passphrase') } });
-        toast('追加しました');
+        await api('/api/admin/users', { method: 'POST', body });
         overview = await api('/api/admin/overview');
-        renderUsers();
+        renderUsers(credentialBox(`${body.name} さんを追加しました`, body.loginId, body.passphrase));
       } catch (err) {
         toast(err.message);
       }
@@ -160,18 +185,30 @@
       b.onclick = async () => {
         const id = Number(b.closest('tr').dataset.id);
         const u = overview.users.find((x) => x.id === id);
+        let notice = '';
         try {
           if (b.dataset.act === 'toggle') {
             if (u.active && !confirm(`${u.name} さんを停止します。ログイン中の端末も使えなくなります。`)) return;
             await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { active: !u.active } });
-          } else {
-            const p = prompt(`${u.name} さんの新しい合言葉（6文字以上）`);
+          } else if (b.dataset.act === 'reset') {
+            const p = prompt(
+              `${u.name} さんの合言葉をリセットします。新しい初期合言葉（8文字以上）を確認してOKを押してください。
+ログイン中の端末は使えなくなり、次回ログイン時に本人が合言葉を決め直します。`,
+              genInitialPass(),
+            );
             if (!p) return;
             await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { passphrase: p } });
+            notice = credentialBox(`${u.name} さんの合言葉をリセットしました`, u.login_id, p);
+          } else {
+            const v = prompt(`${u.name} さんの新しいログインID（英数字4〜32文字）`, genLoginId());
+            if (!v) return;
+            await api(`/api/admin/users/${id}`, { method: 'PATCH', body: { loginId: v.trim() } });
+            notice = `<div class="amsg"><strong>${esc(u.name)} さんのログインIDを <code>${esc(v.trim())}</code> に変更しました。</strong>
+              <p class="hint">ログイン中の端末はそのまま使えます。次にログインするときから新しいIDを使うよう伝えてください。</p></div>`;
           }
-          toast('変更しました');
           overview = await api('/api/admin/overview');
-          renderUsers();
+          renderUsers(notice);
+          if (!notice) toast('変更しました');
         } catch (err) {
           toast(err.message);
         }

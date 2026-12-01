@@ -82,6 +82,8 @@ a { color: var(--accent); }
 .login-logo { text-align: center; }
 .login-logo img { border-radius: 16px; }
 .login-card label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+.pw-lead { margin: 0; font-size: 14px; color: var(--muted); }
+.foot-actions { display: flex; gap: 4px; }
 .notice-list { margin: 4px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
 
 /* レイアウト */

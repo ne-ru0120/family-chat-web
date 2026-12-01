@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>家族の調べもの</title>
+  <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#2f6f5e">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -21,14 +22,30 @@
     <form id="login-form" class="card login-card">
       <div class="login-logo"><img src="icons/icon-192.png" alt="" width="64" height="64"></div>
       <h1>家族の調べもの</h1>
-      <label>名前<input id="login-name" name="name" autocomplete="username" required></label>
+      <label>ログインID<input id="login-name" name="loginId" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
       <label>合言葉<input id="login-pass" name="passphrase" type="password" autocomplete="current-password" required></label>
       <button class="primary" type="submit">はじめる</button>
       <p id="login-error" class="error" role="alert"></p>
       <ul class="notice-list">
-        <li>⚠ 入力した内容は、無料枠のためGoogleの製品改善に使われます。<strong>個人情報（住所・電話番号・カード番号・病歴など）は入力しないでください。</strong></li>
-        <li>ℹ 会話と共有メモは、家族の管理担当が管理ページで見ることができます。</li>
+        <li>⚠ 入力した内容は、無料枠のためGoogleの製品改善に使われます。<strong>個人情報（住所・電話番号・カード番号・病歴など）は入力しないでください。</strong></li>      </ul>
+    </form>
+  </main>
+
+  <!-- 初回ログイン時の合言葉設定 -->
+  <main id="pw-view" class="login" hidden>
+    <form id="pw-form" class="card login-card">
+      <h1>合言葉を決めてください</h1>
+      <p class="pw-lead">管理担当から伝えられた初期合言葉を、あなただけが知っている合言葉に変えます。</p>
+      <label>今の合言葉（初期合言葉）<input id="pw-current" type="password" autocomplete="current-password" required></label>
+      <label>新しい合言葉（10文字以上）<input id="pw-next" type="password" autocomplete="new-password" required></label>
+      <label>新しい合言葉（確認）<input id="pw-next2" type="password" autocomplete="new-password" required></label>
+      <button class="primary" type="submit">決定</button>
+      <p id="pw-error" class="error" role="alert"></p>
+      <ul class="notice-list">
+        <li>💡 誕生日や名前は避け、ことばを3つ以上つなげると覚えやすく安全です（例：みかん-くもり-ペンギン）。</li>
+        <li>ℹ 合言葉を変えても、会話と共有メモは管理担当が管理ページで見ることができます。</li>
       </ul>
+      <button id="pw-logout" class="ghost small" type="button">ログアウト</button>
     </form>
   </main>
 
@@ -41,7 +58,10 @@
       <nav id="session-list" class="session-list"></nav>
       <div class="sidebar-foot">
         <span id="me-name"></span>
-        <button id="logout" class="ghost small">ログアウト</button>
+        <span class="foot-actions">
+          <button id="change-pw" class="ghost small">🔑 合言葉</button>
+          <button id="logout" class="ghost small">ログアウト</button>
+        </span>
       </div>
     </aside>
     <div id="scrim" class="scrim" hidden></div>

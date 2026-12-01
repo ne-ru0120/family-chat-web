@@ -42,6 +42,7 @@
       logout(true);
       throw Object.assign(new Error('ログインし直してください'), { status: 401 });
     }
+    if (res.status === 403 && data?.error === 'must_change') showPwView();
     if (!res.ok) throw Object.assign(new Error(data?.message || `エラー（${res.status}）`), { status: res.status, data });
     return data;
   }
@@ -67,6 +68,8 @@
         label.textContent = f.label;
         const el = document.createElement(f.multiline ? 'textarea' : 'input');
         el.name = f.name;
+        if (f.type) el.type = f.type;
+        if (f.autocomplete) el.autocomplete = f.autocomplete;
         el.value = f.value || '';
         label.appendChild(el);
         body.appendChild(label);
@@ -100,21 +103,29 @@
   // ---------- ログイン ----------
   function showLogin() {
     $('app-view').hidden = true;
+    $('pw-view').hidden = true;
     $('login-view').hidden = false;
-    $('login-name').value = store.get('fc_name', '');
+    $('login-name').value = store.get('fc_login', '');
     ($('login-name').value ? $('login-pass') : $('login-name')).focus();
   }
 
   $('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('login-error').textContent = '';
-    const name = $('login-name').value.trim();
+    const loginId = $('login-name').value.trim();
+    const pass = $('login-pass').value;
     try {
-      const r = await api('/api/login', { method: 'POST', body: { name, passphrase: $('login-pass').value } });
+      const r = await api('/api/login', { method: 'POST', body: { loginId, passphrase: pass } });
       state.token = r.token;
       store.set('fc_token', r.token);
-      store.set('fc_name', name);
+      store.set('fc_login', loginId);
       $('login-pass').value = '';
+      if (r.user.mustChange) {
+        showPwView();
+        $('pw-current').value = pass; // 直前に入力した初期合言葉
+        $('pw-next').focus();
+        return;
+      }
       await startApp();
     } catch (err) {
       $('login-error').textContent = err.message;
@@ -131,14 +142,71 @@
     if (expired) $('login-error').textContent = 'ログインの期限が切れました。もう一度ログインしてください。';
   }
   $('logout').addEventListener('click', () => logout(false));
+  $('pw-logout').addEventListener('click', () => logout(false));
+
+  // ---------- 合言葉の変更 ----------
+  function showPwView() {
+    $('login-view').hidden = true;
+    $('app-view').hidden = true;
+    $('pw-view').hidden = false;
+    $('pw-error').textContent = '';
+  }
+
+  async function changePassword(current, next, next2) {
+    if (next !== next2) throw new Error('新しい合言葉が確認用と一致しません');
+    if ([...next].length < 10) throw new Error('新しい合言葉は10文字以上にしてください');
+    const r = await api('/api/password', { method: 'POST', body: { current, next } });
+    state.token = r.token; // 合言葉を変えると以前のログインは無効になるので受け取り直す
+    store.set('fc_token', r.token);
+  }
+
+  $('pw-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('pw-error').textContent = '';
+    try {
+      await changePassword($('pw-current').value, $('pw-next').value, $('pw-next2').value);
+      ['pw-current', 'pw-next', 'pw-next2'].forEach((id) => ($(id).value = ''));
+      $('pw-view').hidden = true;
+      await startApp();
+      toast('合言葉を設定しました');
+    } catch (err) {
+      $('pw-error').textContent = err.message;
+    }
+  });
+
+  $('change-pw').addEventListener('click', async () => {
+    const pw = (name, label, autocomplete) => ({ name, label, type: 'password', autocomplete });
+    const v = await dialog({
+      title: '🔑 合言葉の変更',
+      message: '変更すると、他の端末でのログインは解除されます。',
+      fields: [
+        pw('current', '今の合言葉', 'current-password'),
+        pw('next', '新しい合言葉（10文字以上）', 'new-password'),
+        pw('next2', '新しい合言葉（確認）', 'new-password'),
+      ],
+      okText: '変更',
+    });
+    if (!v) return;
+    try {
+      await changePassword(v.current, v.next, v.next2);
+      toast('合言葉を変更しました');
+    } catch (err) {
+      toast(err.message);
+    }
+  });
 
   async function startApp() {
     const me = await api('/api/me');
+    if (me.user.mustChange) {
+      showPwView();
+      return;
+    }
     state.user = me.user;
     state.status = me.status;
     state.historyRounds = me.historyRounds || 10;
     $('me-name').textContent = `👤 ${me.user.name}`;
     $('login-view').hidden = true;
+    $('pw-view').hidden = true;
     $('app-view').hidden = false;
     $('opt-hp').checked = store.get('fc_hp') === '1';
     $('opt-web').checked = store.get('fc_web') === '1';
